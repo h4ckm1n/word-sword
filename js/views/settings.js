@@ -81,6 +81,7 @@ export function renderSettings(root) {
         h('h3', { text: '발음' }),
         canSpeak() ? h('div', { class: 'row' }, rate, rateLabel, h('button', { class: 'btn small', text: '🔊 들어보기', onClick: () => speak('Vocabulary is the key to reading.', Number(rate.value)) }))
           : h('p', { class: 'muted', text: '이 브라우저는 발음 듣기를 지원하지 않아요.' }),
+        canSpeak() ? h('p', { class: 'muted small', text: '소리가 안 나면 볼륨 버튼으로 미디어 음량을 올려 보세요. iOS 16.4 이전 버전에서는 무음 모드를 끄면 들려요.' }) : null,
       ),
       h('section', { class: 'panel stack' },
         h('h3', { text: '백업' }),
