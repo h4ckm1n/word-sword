@@ -193,28 +193,51 @@ try {
     assert.match(await toastText(), /모두 외웠어요/);
   });
 
-  await run('플래시카드: 스와이프 (오른쪽 외움 · 왼쪽 못 외움 · 짧게 밀면 제자리)', async () => {
+  await run('플래시카드: 스와이프는 넘기기만, 외움 기록은 보고 있는 카드에', async () => {
     const box = await page.locator('.flashcard').boundingBox();
     const cy = box.y + box.height / 2;
+    const left = box.x + 40; const right = box.x + box.width - 40;
     const drag = async (from, to) => {
       await page.mouse.move(from, cy); await page.mouse.down();
       for (let i = 1; i <= 8; i += 1) await page.mouse.move(from + ((to - from) * i) / 8, cy);
       await page.mouse.up();
       await page.waitForTimeout(300);
     };
-    const before = await page.textContent('.card-status');
-    const word = await page.locator('.face.front').textContent();
-    await drag(box.x + box.width / 2, box.x + box.width / 2 + 40); // 짧게: 넘어가지 않음, 뒤집히지도 않음
-    assert.equal(await page.textContent('.card-status'), before);
+    const front = () => page.locator('.face.front').textContent();
+    const status = () => page.textContent('.card-status');
+    const before = await status();
+    const first = await front();
+    assert.match(before, /1 \/ 6 · 외움 0 · 남은 카드 6/);
+
+    await drag(left, right);                                   // 오른쪽(이전) — 첫 카드라 그대로
+    assert.equal(await front(), first);
+    assert.match(await toastText(), /첫 카드/);
+    await drag(box.x + box.width / 2, box.x + box.width / 2 - 40); // 짧게: 그대로, 뒤집히지 않음
+    assert.equal(await front(), first);
     assert.equal(await page.locator('.flashcard.flipped').count(), 0);
-    assert.equal(await page.locator('.face.front').textContent(), word);
-    await drag(box.x + 60, box.x + box.width - 20);                // 오른쪽 → 외움
-    assert.match(await page.textContent('.card-status'), /외움 1/);
-    await drag(box.x + box.width - 60, box.x + 20);                // 왼쪽 → 못 외움
-    assert.match(await page.textContent('.card-status'), /외움 1 · /);
-    assert.match(await page.textContent('.card-status'), / 3 \/ /);
-    await page.keyboard.press('z'); await page.keyboard.press('z'); // 원래대로
-    assert.equal(await page.textContent('.card-status'), before);
+
+    await drag(right, left);                                   // 왼쪽(다음)
+    const second = await front();
+    assert.notEqual(second, first);
+    assert.match(await status(), /2 \/ 6 · 외움 0 · 남은 카드 6/, '넘기기만 하고 기록하지 않음');
+    assert.ok(await page.locator('.back-current').isVisible());
+    await drag(left, right);                                   // 다시 이전
+    assert.equal(await front(), first);
+    assert.equal(await page.locator('.back-current').isVisible(), false);
+
+    await drag(right, left);
+    await page.keyboard.press('o');                            // 보고 있던 두 번째 카드를 외움
+    assert.match(await status(), /2 \/ 6 · 외움 1 · 남은 카드 5/);
+    assert.equal(await front(), first, '진행 중인 카드로 돌아옴');
+    await drag(left, right);                                   // 방금 외운 카드 다시 보기
+    assert.equal(await front(), second);
+    assert.equal(await page.locator('.card-mark').textContent(), '✓ 외움');
+    await page.keyboard.press('x');                            // 못 외움으로 바꾸기
+    assert.match(await toastText(), /못 외움으로 바꿨어요/);
+    assert.match(await status(), /2 \/ 6 · 외움 0 · 남은 카드 5/);
+    await page.keyboard.press('z'); await page.keyboard.press('z');
+    assert.equal(await status(), before);
+    assert.equal(await front(), first);
   });
 
   await run('플래시카드: 뜻 ➔ 영어 방향, 별표만 범위', async () => {

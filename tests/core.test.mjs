@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { DEFAULT_FILTER, describeFilter, filterWords, scopeKey } from '../js/core/filter.js';
-import { answer, currentId, newSession, reconcile, remaining, reorder } from '../js/core/rotation.js';
+import { answer, answerAt, currentId, markOf, newSession, reconcile, remaining, reorder } from '../js/core/rotation.js';
 import { createChoiceQuestions, createMatching, gradeChoices, gradeMatching, isCorrectPair, link, unlink } from '../js/core/quiz.js';
 import { isOrderCorrect, makeBlankExercise, makeOrderExercise, splitSentences, tokenize } from '../js/core/text.js';
 import { meaningsConflict, seededRandom, shuffle } from '../js/core/util.js';
@@ -96,6 +96,33 @@ describe('survival rotation', () => {
     assert.equal(currentId(s), 'w3');
     s = reconcile(s, ['w3', 'w4'], numberOf);
     assert.equal(currentId(s), 'w3', 'removing a done card keeps position');
+  });
+  test('answerAt on a card ahead pulls it to the current position', () => {
+    let s = newSession(['w1', 'w2', 'w3', 'w4'], 'number', numberOf);
+    s = answerAt(s, 2, false, numberOf).session;       // w3를 먼저 못 외움
+    assert.deepEqual(s.queue, ['w3', 'w1', 'w2', 'w4']);
+    assert.equal(s.pos, 1);
+    assert.equal(currentId(s), 'w1');
+    assert.equal(markOf(s, 'w3'), 'again');
+    assert.equal(markOf(s, 'w1'), null);
+  });
+  test('answerAt on an answered card only changes its mark', () => {
+    let s = newSession(['w1', 'w2', 'w3'], 'number', numberOf);
+    s = answer(s, false, numberOf).session;              // w1 못 외움
+    s = answer(s, true, numberOf).session;               // w2 외움
+    s = answerAt(s, 0, true, numberOf).session;          // 다시 보고 w1 외움으로
+    assert.equal(s.pos, 2);
+    assert.deepEqual(s.known, ['w2', 'w1']);
+    assert.deepEqual(s.again, []);
+    const r = answer(s, true, numberOf);                 // w3 외움 → 모두 외움
+    assert.equal(r.event, 'cycleComplete');
+  });
+  test('answerAt at the last unanswered card completes the round', () => {
+    let s = newSession(['w1', 'w2'], 'number', numberOf);
+    s = answer(s, false, numberOf).session;
+    const r = answerAt(s, 1, true, numberOf);
+    assert.equal(r.event, 'roundComplete');
+    assert.deepEqual(r.session.queue, ['w1']);
   });
   test('reconcile to empty', () => {
     const s = reconcile(newSession(ids, 'number', numberOf), [], numberOf);

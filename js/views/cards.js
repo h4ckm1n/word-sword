@@ -1,7 +1,7 @@
 // 서바이벌 로테이션 플래시카드.
 
 import { filterWords, scopeKey } from '../core/filter.js';
-import { answer, currentId, newSession, reconcile, remaining, reorder, sameIds } from '../core/rotation.js';
+import { answerAt, markOf, newSession, reconcile, remaining, reorder, sameIds } from '../core/rotation.js';
 import { speak } from '../media.js';
 import { getState, mutate, toggleStar, wordById } from '../store.js';
 import { emptyState, h, isTypingTarget, segmented, setChildren, toast, toggle } from '../ui.js';
@@ -11,6 +11,7 @@ export function renderCards(root, { navigate }) {
   const history = []; // 되돌리기용: { key, session, wordId, prevMemorized }
   let flipped = false;
   let els = null;
+  let view = null; // 스와이프로 보고 있는 이번 회차 queue 위치. null이면 진행 위치(session.pos)
   const swipe = { suppressClick: false, busy: false };
   const SWIPE_DISTANCE = 90; // px
 
@@ -31,6 +32,7 @@ export function renderCards(root, { navigate }) {
   function draw() {
     const s = getState();
     const { session } = loadSession();
+    view = null;
     setChildren(root);
 
     const options = h('div', { class: 'card-options' },
@@ -73,10 +75,10 @@ export function renderCards(root, { navigate }) {
     const starBtn = h('button', { class: 'card-corner left star-btn', attrs: { type: 'button' }, onClick: (e) => { e.stopPropagation(); star(); } });
     const speakBtn = h('button', { class: 'card-corner right icon-btn', attrs: { type: 'button', 'aria-label': '발음 듣기 (R)' }, text: '🔊', onClick: (e) => { e.stopPropagation(); say(); } });
     const highlightBadge = h('span', { class: 'card-badge', text: '🖍 형광펜' });
-    const stampKnown = h('span', { class: 'swipe-stamp known', text: '✓ 외움', attrs: { 'aria-hidden': 'true' } });
-    const stampAgain = h('span', { class: 'swipe-stamp again', text: '✗ 못 외움', attrs: { 'aria-hidden': 'true' } });
-    const cardWrap = h('div', { class: 'card-wrap' }, card, starBtn, speakBtn, highlightBadge, stampKnown, stampAgain);
-    attachSwipe(cardWrap, stampKnown, stampAgain);
+    const markBadge = h('span', { class: 'card-mark' });
+    const cardWrap = h('div', { class: 'card-wrap' }, card, starBtn, speakBtn, highlightBadge, markBadge);
+    attachSwipe(cardWrap);
+    const backToCurrent = h('button', { class: 'btn small back-current', text: '↩ 진행 중인 카드로', onClick: () => { view = null; fillCard({ from: 'left' }); } });
 
     const controls = h('div', { class: 'card-controls' },
       h('button', { class: 'btn big danger-soft', onClick: () => mark(false) }, '✗ 못 외움', h('kbd', { text: '← X' })),
@@ -87,30 +89,25 @@ export function renderCards(root, { navigate }) {
     root.append(
       filterBar(() => { flipped = false; draw(); }),
       options,
-      status,
+      h('div', { class: 'row between card-status-row' }, status, backToCurrent),
       progress,
       cardWrap,
       controls,
-      h('p', { class: 'swipe-hint muted', text: '← 밀면 못 외움 · 밀면 외움 →' }),
-      h('p', { class: 'shortcut-hint muted', text: '단축키: Space 뒤집기 · ←/X 못 외움 · →/O 외움 · S 별표 · R 발음 · Z 되돌리기' }),
+      h('p', { class: 'swipe-hint muted', text: '← 밀면 다음 단어 · 밀면 이전 단어 →' }),
+      h('p', { class: 'shortcut-hint muted', text: '단축키: Space 뒤집기 · ←/X 못 외움 · →/O 외움 · ,/. 이전·다음 단어 · S 별표 · R 발음 · Z 되돌리기' }),
     );
-    els = { status, progress, front, back, card, starBtn, highlightBadge };
+    els = { status, progress, front, back, card, starBtn, highlightBadge, markBadge, backToCurrent };
     fillCard();
   }
 
   /**
-   * 카드 스와이프: 오른쪽 = 외움, 왼쪽 = 못 외움 (→ / ← 단축키와 같은 방향).
+   * 카드 스와이프: 왼쪽으로 밀면 다음 단어, 오른쪽으로 밀면 이전 단어. 외움/못 외움 기록은 바꾸지 않습니다.
    * 가로로 충분히 밀었거나 빠르게 튕기면 넘기고, 아니면 제자리로 돌아갑니다.
    * 세로 움직임은 스크롤로 넘기고(touch-action: pan-y), 끌고 난 뒤의 탭은 뒤집기로 치지 않습니다.
    */
-  function attachSwipe(wrap, stampKnown, stampAgain) {
+  function attachSwipe(wrap) {
     let start = null;
-    const reset = (animate) => {
-      wrap.classList.toggle('settling', animate);
-      wrap.style.transform = '';
-      stampKnown.style.opacity = '0';
-      stampAgain.style.opacity = '0';
-    };
+    const settle = () => { wrap.classList.add('settling'); wrap.style.transform = ''; };
     wrap.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('button') || swipe.busy) return;
       start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, dragging: false };
@@ -126,10 +123,10 @@ export function renderCards(root, { navigate }) {
         wrap.classList.remove('settling');
         wrap.setPointerCapture?.(e.pointerId);
       }
-      wrap.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
-      const strength = Math.min(1, Math.abs(dx) / SWIPE_DISTANCE);
-      stampKnown.style.opacity = dx > 0 ? String(strength) : '0';
-      stampAgain.style.opacity = dx < 0 ? String(strength) : '0';
+      // 더 갈 카드가 없는 쪽으로는 덜 따라오게(고무줄) 합니다.
+      const blocked = !canMove(dx < 0 ? 1 : -1);
+      const shown = blocked ? dx / 4 : dx;
+      wrap.style.transform = `translateX(${shown}px) rotate(${shown / 30}deg)`;
     });
     const end = (e) => {
       if (!start || e.pointerId !== start.id) return;
@@ -140,28 +137,54 @@ export function renderCards(root, { navigate }) {
       setTimeout(() => { swipe.suppressClick = false; }, 0);
       const dx = e.clientX - x;
       const velocity = Math.abs(dx) / Math.max(1, performance.now() - t);
-      if (e.type === 'pointerup' && (Math.abs(dx) >= SWIPE_DISTANCE || (Math.abs(dx) >= 40 && velocity > 0.6))) {
-        const known = dx > 0;
-        swipe.busy = true;
-        wrap.classList.add('settling');
-        wrap.style.transform = `translateX(${(known ? 1 : -1) * Math.round(window.innerWidth * 1.1)}px) rotate(${known ? 18 : -18}deg)`;
-        setTimeout(() => {
-          swipe.busy = false;
-          wrap.classList.remove('settling');
-          reset(false);
-          mark(known);
-        }, 180);
-      } else {
-        reset(true);
+      const committed = e.type === 'pointerup' && (Math.abs(dx) >= SWIPE_DISTANCE || (Math.abs(dx) >= 40 && velocity > 0.6));
+      const delta = dx < 0 ? 1 : -1;
+      if (!committed) { settle(); return; }
+      if (!canMove(delta)) {
+        settle();
+        toast(delta > 0 ? '이번 회차의 마지막 카드예요' : '첫 카드예요');
+        return;
       }
+      swipe.busy = true;
+      wrap.classList.add('settling');
+      wrap.style.transform = `translateX(${(dx < 0 ? -1 : 1) * Math.round(window.innerWidth * 1.1)}px) rotate(${dx < 0 ? -12 : 12}deg)`;
+      setTimeout(() => {
+        swipe.busy = false;
+        wrap.classList.remove('settling');
+        wrap.style.transform = '';
+        move(delta);
+      }, 160);
     };
     wrap.addEventListener('pointerup', end);
     wrap.addEventListener('pointercancel', end);
   }
 
+  function viewIndex(session) {
+    const index = view ?? session.pos;
+    return Math.min(Math.max(index, 0), session.queue.length - 1);
+  }
+
+  function canMove(delta) {
+    const { session } = loadSession();
+    const next = viewIndex(session) + delta;
+    return next >= 0 && next < session.queue.length;
+  }
+
+  /** 이전(-1)/다음(+1) 카드로 넘깁니다. 진행 상황은 바꾸지 않습니다. */
+  function move(delta) {
+    const { session } = loadSession();
+    const next = viewIndex(session) + delta;
+    if (next < 0 || next >= session.queue.length) {
+      toast(delta > 0 ? '이번 회차의 마지막 카드예요' : '첫 카드예요');
+      return;
+    }
+    view = next === session.pos ? null : next;
+    fillCard({ speakIfAuto: true, from: delta > 0 ? 'right' : 'left' });
+  }
+
   function currentWord() {
     const { session } = loadSession();
-    const id = currentId(session);
+    const id = session.queue[viewIndex(session)];
     return id ? wordById(id) : null;
   }
 
@@ -183,7 +206,7 @@ export function renderCards(root, { navigate }) {
   }
 
   /** 카드 내용을 채웁니다. 다음 카드로 넘어갈 때는 애니메이션 없이 앞면으로 돌려놓은 뒤 내용을 바꿔 뒷면(뜻)이 비치지 않게 합니다. */
-  function fillCard({ speakIfAuto = false } = {}) {
+  function fillCard({ speakIfAuto = false, from = 'right' } = {}) {
     if (!els) return;
     const { session } = loadSession();
     const word = currentWord();
@@ -196,18 +219,23 @@ export function renderCards(root, { navigate }) {
     setChildren(els.back, ...faceContent(word, 'back'));
     void els.card.offsetWidth; // 강제 리플로우로 전환 없이 즉시 적용
     els.card.classList.remove('no-anim');
-    els.card.classList.remove('enter');
+    els.card.classList.remove('enter', 'enter-prev');
     void els.card.offsetWidth;
-    els.card.classList.add('enter');
+    els.card.classList.add(from === 'left' ? 'enter-prev' : 'enter');
 
     els.starBtn.textContent = word.starred ? '★' : '☆';
     els.starBtn.setAttribute('aria-label', word.starred ? '별표 해제 (S)' : '별표 (S)');
     els.starBtn.setAttribute('aria-pressed', String(Boolean(word.starred)));
     els.highlightBadge.hidden = !word.highlighted;
 
-    const position = session.pos + 1;
+    const index = viewIndex(session);
     const cyclePart = session.cycle > 1 ? `${session.cycle}번째 바퀴 · ` : '';
-    els.status.textContent = `${cyclePart}${session.round}회차 · ${position} / ${session.queue.length} · 외움 ${session.known.length} · 남은 카드 ${remaining(session)}`;
+    els.status.textContent = `${cyclePart}${session.round}회차 · ${index + 1} / ${session.queue.length} · 외움 ${session.known.length} · 남은 카드 ${remaining(session)}`;
+    const markState = markOf(session, word.id);
+    els.markBadge.hidden = !markState;
+    els.markBadge.textContent = markState === 'known' ? '✓ 외움' : '✗ 못 외움';
+    els.markBadge.className = `card-mark ${markState ?? ''}`;
+    els.backToCurrent.hidden = index === session.pos || session.pos >= session.queue.length;
     els.progress.firstChild.style.width = `${(session.pos / session.queue.length) * 100}%`;
     els.card.setAttribute('aria-label', `${prefs().direction === 'en' ? word.word : word.meaning}. 탭하면 뒤집기`);
 
@@ -225,22 +253,28 @@ export function renderCards(root, { navigate }) {
     }
   }
 
+  /** 지금 보고 있는 카드에 외움/못 외움을 기록하고, 진행 중인 다음 카드로 갑니다. */
   function mark(known) {
     const { key, session } = loadSession();
-    const id = currentId(session);
+    const index = viewIndex(session);
+    const id = session.queue[index];
     if (!id) return;
     history.push({ key, session, wordId: id, prevMemorized: wordById(id)?.memorized ?? null });
     if (history.length > 200) history.shift();
-    const result = answer(session, known, numberOf);
+    const reviewing = index < session.pos;
+    const result = answerAt(session, index, known, numberOf);
     mutate((st) => {
       st.cardSessions[key] = result.session;
       const word = st.words.find((w) => w.id === id);
       if (word) word.memorized = known;
     });
+    view = null;
     if (result.event === 'roundComplete') {
       toast(`${result.session.round}회차 시작 · 못 외운 ${result.session.queue.length}개만 다시`);
     } else if (result.event === 'cycleComplete') {
       toast('🎉 모두 외웠어요! 1회차부터 다시 시작해요', { kind: 'success', duration: 3500 });
+    } else if (reviewing) {
+      toast(`${wordById(id)?.word ?? ''} → ${known ? '외움' : '못 외움'}으로 바꿨어요`);
     }
     fillCard({ speakIfAuto: true });
   }
@@ -254,6 +288,7 @@ export function renderCards(root, { navigate }) {
       if (word) word.memorized = last.prevMemorized;
     });
     if (scopeKey(getState().filter) !== last.key) { draw(); return; }
+    view = null;
     fillCard();
   }
 
@@ -279,7 +314,7 @@ export function renderCards(root, { navigate }) {
     const key = event.key.toLowerCase();
     const actions = {
       ' ': flip, arrowleft: () => mark(false), x: () => mark(false), arrowright: () => mark(true), o: () => mark(true),
-      s: star, r: say, z: undo,
+      ',': () => move(-1), '.': () => move(1), s: star, r: say, z: undo,
     };
     const action = actions[key];
     if (action && els) {

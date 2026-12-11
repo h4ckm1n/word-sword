@@ -67,6 +67,37 @@ export function answer(session, known, numberOf, rng = Math.random) {
   };
 }
 
+/**
+ * 이번 회차 queue의 index번째 카드에 답합니다 (스와이프로 다른 카드를 보다가 답한 경우).
+ * - 아직 답하지 않은 카드(index >= pos): 그 카드를 현재 위치로 당겨 와 answer()와 똑같이 처리합니다.
+ * - 이미 답한 카드(index < pos): 외움/못 외움 분류만 바꾸고 진행 위치는 그대로입니다.
+ */
+export function answerAt(session, index, known, numberOf, rng = Math.random) {
+  const id = session.queue[index];
+  if (id === undefined) return { session, event: null };
+  if (index >= session.pos) {
+    const queue = [...session.queue];
+    queue.splice(index, 1);
+    queue.splice(session.pos, 0, id);
+    return answer({ ...session, queue }, known, numberOf, rng);
+  }
+  return {
+    session: {
+      ...session,
+      again: known ? session.again.filter((x) => x !== id) : [...session.again.filter((x) => x !== id), id],
+      known: known ? [...session.known.filter((x) => x !== id), id] : session.known.filter((x) => x !== id),
+    },
+    event: null,
+  };
+}
+
+/** 이번 회차에서 이 카드에 답한 결과: 'known' | 'again' | null(아직) */
+export function markOf(session, id) {
+  if (session.known.includes(id)) return 'known';
+  if (session.again.includes(id)) return 'again';
+  return null;
+}
+
 /** 남은 카드 순서만 바꿉니다 (이미 넘긴 카드는 그대로). */
 export function reorder(session, order, numberOf, rng = Math.random) {
   const done = session.queue.slice(0, session.pos);
