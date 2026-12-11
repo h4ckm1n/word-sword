@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Word Sword</title>
+  <meta name="description" content="사진으로 만드는 영어 단어장과 지문 해석">
+  <meta name="theme-color" content="#2f6b5f" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14201d" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Word Sword">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <h1 id="page-title">Word Sword</h1>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <nav class="tabbar" aria-label="주요 메뉴"></nav>
+  </div>
+  <div id="print-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>이 앱은 JavaScript가 필요해요.</noscript>
+</body>
+</html>
