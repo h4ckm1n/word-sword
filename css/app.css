@@ -45,7 +45,7 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
 body {
   margin: 0;
   background: var(--bg);
@@ -223,7 +223,20 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 45%); }
 .card-options .seg button { min-height: 34px; font-size: 14px; }
 .card-options .toggle { min-height: 32px; font-size: 14px; }
 .card-status { font-weight: 600; color: var(--muted); font-size: 14px; }
-.card-wrap { position: relative; }
+.card-wrap { position: relative; user-select: none; -webkit-user-select: none; will-change: transform; }
+/* 앞·뒷면(.face)은 overflow:auto 스크롤 영역이라 부모의 touch-action이 전달되지 않으므로 하위 요소에도 지정 */
+.card-wrap, .card-wrap * { touch-action: pan-y; }
+.card-wrap.settling { transition: transform .18s ease-out; }
+.swipe-stamp {
+  position: absolute; top: 50%; z-index: 3; padding: 6px 14px; border-radius: 12px; border: 3px solid currentColor;
+  font-size: 22px; font-weight: 800; background: var(--surface); opacity: 0; pointer-events: none; transition: opacity .1s;
+}
+.card-wrap:not(.settling) .swipe-stamp { transition: none; }
+.swipe-stamp.known { left: 16px; color: var(--ok); transform: translateY(-50%) rotate(-12deg); }
+.swipe-stamp.again { right: 16px; color: var(--bad); transform: translateY(-50%) rotate(12deg); }
+.swipe-hint { text-align: center; font-size: 13px; margin: -4px 0 0; }
+@media (hover: hover) and (pointer: fine) { .swipe-hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .card-wrap.settling { transition: none; } }
 .flashcard { perspective: 1200px; height: clamp(220px, calc(100dvh - 470px), 420px); cursor: pointer; outline: none; }
 .flashcard:focus-visible .face { outline: 3px solid var(--accent); }
 .flashcard-inner { position: relative; width: 100%; height: 100%; transition: transform .45s cubic-bezier(.3, .7, .3, 1); transform-style: preserve-3d; }

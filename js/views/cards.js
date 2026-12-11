@@ -11,6 +11,8 @@ export function renderCards(root, { navigate }) {
   const history = []; // 되돌리기용: { key, session, wordId, prevMemorized }
   let flipped = false;
   let els = null;
+  const swipe = { suppressClick: false, busy: false };
+  const SWIPE_DISTANCE = 90; // px
 
   const numberOf = (id) => wordById(id)?.no ?? 0;
   const prefs = () => getState().cardPrefs;
@@ -66,12 +68,15 @@ export function renderCards(root, { navigate }) {
     const card = h('div', {
       class: 'flashcard',
       attrs: { role: 'button', tabindex: '0', 'aria-label': '카드 뒤집기' },
-      onClick: flip,
+      onClick: () => { if (!swipe.suppressClick) flip(); },
     }, inner);
     const starBtn = h('button', { class: 'card-corner left star-btn', attrs: { type: 'button' }, onClick: (e) => { e.stopPropagation(); star(); } });
     const speakBtn = h('button', { class: 'card-corner right icon-btn', attrs: { type: 'button', 'aria-label': '발음 듣기 (R)' }, text: '🔊', onClick: (e) => { e.stopPropagation(); say(); } });
     const highlightBadge = h('span', { class: 'card-badge', text: '🖍 형광펜' });
-    const cardWrap = h('div', { class: 'card-wrap' }, card, starBtn, speakBtn, highlightBadge);
+    const stampKnown = h('span', { class: 'swipe-stamp known', text: '✓ 외움', attrs: { 'aria-hidden': 'true' } });
+    const stampAgain = h('span', { class: 'swipe-stamp again', text: '✗ 못 외움', attrs: { 'aria-hidden': 'true' } });
+    const cardWrap = h('div', { class: 'card-wrap' }, card, starBtn, speakBtn, highlightBadge, stampKnown, stampAgain);
+    attachSwipe(cardWrap, stampKnown, stampAgain);
 
     const controls = h('div', { class: 'card-controls' },
       h('button', { class: 'btn big danger-soft', onClick: () => mark(false) }, '✗ 못 외움', h('kbd', { text: '← X' })),
@@ -86,10 +91,72 @@ export function renderCards(root, { navigate }) {
       progress,
       cardWrap,
       controls,
+      h('p', { class: 'swipe-hint muted', text: '← 밀면 못 외움 · 밀면 외움 →' }),
       h('p', { class: 'shortcut-hint muted', text: '단축키: Space 뒤집기 · ←/X 못 외움 · →/O 외움 · S 별표 · R 발음 · Z 되돌리기' }),
     );
     els = { status, progress, front, back, card, starBtn, highlightBadge };
     fillCard();
+  }
+
+  /**
+   * 카드 스와이프: 오른쪽 = 외움, 왼쪽 = 못 외움 (→ / ← 단축키와 같은 방향).
+   * 가로로 충분히 밀었거나 빠르게 튕기면 넘기고, 아니면 제자리로 돌아갑니다.
+   * 세로 움직임은 스크롤로 넘기고(touch-action: pan-y), 끌고 난 뒤의 탭은 뒤집기로 치지 않습니다.
+   */
+  function attachSwipe(wrap, stampKnown, stampAgain) {
+    let start = null;
+    const reset = (animate) => {
+      wrap.classList.toggle('settling', animate);
+      wrap.style.transform = '';
+      stampKnown.style.opacity = '0';
+      stampAgain.style.opacity = '0';
+    };
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button') || swipe.busy) return;
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, dragging: false };
+    });
+    wrap.addEventListener('pointermove', (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!start.dragging) {
+        if (Math.abs(dx) < 10) return;
+        if (Math.abs(dy) > Math.abs(dx)) { start = null; return; } // 세로 스크롤
+        start.dragging = true;
+        wrap.classList.remove('settling');
+        wrap.setPointerCapture?.(e.pointerId);
+      }
+      wrap.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
+      const strength = Math.min(1, Math.abs(dx) / SWIPE_DISTANCE);
+      stampKnown.style.opacity = dx > 0 ? String(strength) : '0';
+      stampAgain.style.opacity = dx < 0 ? String(strength) : '0';
+    });
+    const end = (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const { dragging, x, t } = start;
+      start = null;
+      if (!dragging) return;
+      swipe.suppressClick = true;
+      setTimeout(() => { swipe.suppressClick = false; }, 0);
+      const dx = e.clientX - x;
+      const velocity = Math.abs(dx) / Math.max(1, performance.now() - t);
+      if (e.type === 'pointerup' && (Math.abs(dx) >= SWIPE_DISTANCE || (Math.abs(dx) >= 40 && velocity > 0.6))) {
+        const known = dx > 0;
+        swipe.busy = true;
+        wrap.classList.add('settling');
+        wrap.style.transform = `translateX(${(known ? 1 : -1) * Math.round(window.innerWidth * 1.1)}px) rotate(${known ? 18 : -18}deg)`;
+        setTimeout(() => {
+          swipe.busy = false;
+          wrap.classList.remove('settling');
+          reset(false);
+          mark(known);
+        }, 180);
+      } else {
+        reset(true);
+      }
+    };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
   }
 
   function currentWord() {

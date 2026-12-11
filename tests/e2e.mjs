@@ -193,6 +193,30 @@ try {
     assert.match(await toastText(), /모두 외웠어요/);
   });
 
+  await run('플래시카드: 스와이프 (오른쪽 외움 · 왼쪽 못 외움 · 짧게 밀면 제자리)', async () => {
+    const box = await page.locator('.flashcard').boundingBox();
+    const cy = box.y + box.height / 2;
+    const drag = async (from, to) => {
+      await page.mouse.move(from, cy); await page.mouse.down();
+      for (let i = 1; i <= 8; i += 1) await page.mouse.move(from + ((to - from) * i) / 8, cy);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+    };
+    const before = await page.textContent('.card-status');
+    const word = await page.locator('.face.front').textContent();
+    await drag(box.x + box.width / 2, box.x + box.width / 2 + 40); // 짧게: 넘어가지 않음, 뒤집히지도 않음
+    assert.equal(await page.textContent('.card-status'), before);
+    assert.equal(await page.locator('.flashcard.flipped').count(), 0);
+    assert.equal(await page.locator('.face.front').textContent(), word);
+    await drag(box.x + 60, box.x + box.width - 20);                // 오른쪽 → 외움
+    assert.match(await page.textContent('.card-status'), /외움 1/);
+    await drag(box.x + box.width - 60, box.x + 20);                // 왼쪽 → 못 외움
+    assert.match(await page.textContent('.card-status'), /외움 1 · /);
+    assert.match(await page.textContent('.card-status'), / 3 \/ /);
+    await page.keyboard.press('z'); await page.keyboard.press('z'); // 원래대로
+    assert.equal(await page.textContent('.card-status'), before);
+  });
+
   await run('플래시카드: 뜻 ➔ 영어 방향, 별표만 범위', async () => {
     await page.click('.seg button:has-text("뜻 ➔ 영어")');
     assert.ok(await page.locator('.face.front .card-meaning').count() === 1);
