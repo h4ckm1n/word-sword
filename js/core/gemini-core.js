@@ -120,6 +120,8 @@ export const SCHEMAS = {
       meaning: S('STRING'),
       partOfSpeech: S('STRING'),
       derivatives: S('STRING'),
+      example: S('STRING'),
+      level: S('STRING', { enum: ['basic', 'core', 'advanced'] }),
       highlighted: S('BOOLEAN'),
     })),
   }),
@@ -173,6 +175,8 @@ export function cleanVocabulary(raw) {
       meaning,
       pos: String(item.partOfSpeech ?? '').trim(),
       derivatives: String(item.derivatives ?? '').trim(),
+      example: String(item.example ?? '').trim(),
+      level: ['basic', 'core', 'advanced'].includes(item.level) ? item.level : 'core',
       highlighted: item.highlighted === true,
     });
   }

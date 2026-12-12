@@ -321,6 +321,18 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 45%); }
 .unit-name { font-size: 12px; }
 .review-row { align-items: flex-start; }
 .review-row input[type="checkbox"] { width: 20px; height: 20px; margin-top: 12px; accent-color: var(--accent); flex: none; }
+.review-row.is-off > :not(.known-btn) { opacity: .55; }
+.review-row.is-known { background: var(--surface-2); }
+.review-row.is-known > :not(.known-btn) { opacity: .5; }
+.review-row .pos-badge, .review-row .tag { white-space: nowrap; flex: none; }
+.review-row .row.tight { flex-wrap: wrap; }
+.review-row .row.tight > .input { min-width: 9em; flex: 1 1 9em; }
+.review-row.is-known .input { text-decoration: line-through; }
+.review-row .known-btn { flex: none; margin-top: 6px; }
+.review-row .known-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.review-section > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.review-section[open] > summary { margin-bottom: 6px; }
+.exclude-btn { display: block; margin: 0 auto; }
 
 /* ---------- 지문 ---------- */
 .set-item { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); cursor: pointer; text-align: left; }

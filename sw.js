@@ -2,11 +2,11 @@
 // 온라인이면 항상 새 파일을 먼저 받아(network-first) 업데이트가 바로 반영되게 합니다.
 // Gemini 요청(다른 도메인)은 건드리지 않습니다.
 
-const CACHE = 'wordsword-v4';
+const CACHE = 'wordsword-v5';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/store.js', 'js/ui.js', 'js/gemini.js', 'js/media.js',
-  'js/core/util.js', 'js/core/filter.js', 'js/core/rotation.js', 'js/core/quiz.js', 'js/core/text.js', 'js/core/gemini-core.js', 'js/core/backup.js',
+  'js/core/util.js', 'js/core/filter.js', 'js/core/rotation.js', 'js/core/quiz.js', 'js/core/text.js', 'js/core/gemini-core.js', 'js/core/backup.js', 'js/core/vocab.js',
   'js/views/filterbar.js', 'js/views/cards.js', 'js/views/test.js', 'js/views/words.js', 'js/views/reading.js', 'js/views/settings.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

@@ -34,6 +34,15 @@ const VOCAB = { words: [
   { number: 5, word: 'meticulous', meaning: '꼼꼼한', partOfSpeech: '형', derivatives: '', highlighted: false },
   { number: 6, word: 'scarce', meaning: '부족한, 드문', partOfSpeech: '형', derivatives: 'scarcity(명) 부족', highlighted: false },
 ] };
+// 두 번째부터의 단어 추출은 지문 사진 결과 (형광펜과 상관없이 본문 단어 전체)
+const PASSAGE_VOCAB = { words: [
+  { number: 0, word: 'people', meaning: '사람들', partOfSpeech: '명', derivatives: '', example: 'People around the world enjoy riding horses.', level: 'basic', highlighted: false },
+  { number: 0, word: 'hobbyhorse', meaning: '막대 말 장난감', partOfSpeech: '명', derivatives: '', example: 'They make and ride hobbyhorses.', level: 'core', highlighted: false },
+  { number: 0, word: 'abandon', meaning: '버리다', partOfSpeech: '동', derivatives: '', example: '', level: 'core', highlighted: false },
+  { number: 0, word: 'participate', meaning: '참가하다', partOfSpeech: '동', derivatives: 'participant(명) 참가자', example: 'More than 10,000 people regularly participate in hobbyhorse events.', level: 'core', highlighted: true },
+  { number: 0, word: 'documentary', meaning: '다큐멘터리', partOfSpeech: '명/형', derivatives: '', example: '', level: 'core', highlighted: true },
+] };
+let vocabCalls = 0;
 const PASSAGE_TEXT = 'Many people believe that talent is fixed. However, research shows that effort changes the brain. Students who practice deliberately improve faster than those who do not.';
 const PASSAGES = { passages: [
   { label: '18번', title: 'Growth', text: PASSAGE_TEXT },
@@ -82,7 +91,7 @@ async function mockGemini(route) {
   }
   const body = JSON.parse(request.postData());
   const text = body.contents[0].parts.at(-1).text;
-  if (text.includes('단어 시험지')) await route.fulfill(respond(VOCAB));
+  if (text.includes('단어 시험지')) { vocabCalls += 1; await route.fulfill(respond(vocabCalls === 1 ? VOCAB : PASSAGE_VOCAB)); }
   else if (text.includes('독해 지문')) await route.fulfill(respond(PASSAGES));
   else if (text.includes('분석해')) await route.fulfill(respond(ANALYSIS));
   else if (text.includes('문장 속 단어')) await route.fulfill(respond(LOOKUP));
@@ -429,6 +438,45 @@ try {
     // 마지막으로 보던 지문 묶음과 탭(퀴즈)을 기억합니다.
     await page.waitForSelector('.tabs-scroll .chip.on:has-text("18번")');
     assert.equal(await page.textContent('.seg button.on'), '퀴즈');
+  });
+
+  await run('지문 사진 단어: 새 단어만 학습 대상, 아는 단어는 다음에도 제외', async () => {
+    const importPhoto = async () => {
+      await go('words');
+      await page.click('button:has-text("사진으로 추가")');
+      await page.setInputFiles('dialog input[type=file]', join(ROOT, 'icons/icon-512.png'));
+      await page.click('dialog button:has-text("분석하기")');
+      await page.waitForSelector('text=찾은 단어 5개');
+    };
+    await importPhoto();
+    assert.ok(await page.locator('dialog >> text=새 단어 4 · 이미 단어장 1 · 아는 단어 0').count());
+    assert.equal(await page.locator('dialog .review-section[open] .review-row').count(), 4, '새 단어만 펼쳐 보임');
+    await page.click('dialog button:has-text("기초 단어 1개 아는 단어로")');
+    await page.waitForTimeout(300);
+    await shot('20-review-passage');
+    await page.click('dialog button:has-text("학습 단어 3개 저장 · 아는 단어 1개")');
+    await page.waitForSelector('button:has-text("🙅 아는 단어 1")');
+    assert.match(await page.textContent('.muted.small'), /^3개/, '선택한 단원에 3개');
+    assert.equal(await page.locator('.word-row .star-btn[aria-pressed="true"]').count(), 2, '형광펜 단어는 별표');
+
+    await importPhoto();                                     // 같은 지문을 다시: 모두 이미 있음/아는 단어
+    assert.ok(await page.locator('dialog >> text=새 단어 0 · 이미 단어장 4 · 아는 단어 1').count());
+    await page.keyboard.press('Escape');
+
+    await go('cards');                                       // 카드에서 아는 단어로 빼기 → 되돌리기
+    const before = await page.textContent('.card-status');
+    await page.keyboard.press('k');
+    assert.match(await toastText(), /아는 단어로 뺐어요/);
+    assert.notEqual(await page.textContent('.card-status'), before);
+    await page.keyboard.press('z');
+    assert.equal(await page.textContent('.card-status'), before);
+    await go('words');
+    await page.waitForSelector('button:has-text("🙅 아는 단어 1")');
+
+    await page.click('button:has-text("🙅 아는 단어 1")');   // 다시 학습
+    await page.click('dialog button:has-text("다시 학습")');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('button:has-text("🙅 아는 단어 0")');
   });
 
   await run('콘솔 오류 없음', async () => {

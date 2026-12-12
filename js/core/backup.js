@@ -3,7 +3,7 @@
 export const BACKUP_FORMAT = 'wordsword-backup';
 export const BACKUP_VERSION = 1;
 
-const DATA_KEYS = ['units', 'words', 'nextNo', 'passageSets', 'cardSessions', 'cardPrefs', 'filter', 'lookups', 'testPrefs'];
+const DATA_KEYS = ['units', 'words', 'nextNo', 'passageSets', 'cardSessions', 'cardPrefs', 'filter', 'lookups', 'testPrefs', 'knownWords'];
 
 export function buildBackup(state, now = new Date()) {
   const data = {};

@@ -3,7 +3,7 @@
 import { filterWords, scopeKey } from '../core/filter.js';
 import { answerAt, markOf, newSession, reconcile, remaining, reorder, sameIds } from '../core/rotation.js';
 import { speak } from '../media.js';
-import { getState, mutate, toggleStar, wordById } from '../store.js';
+import { excludeWord, getState, mutate, toggleStar, unexcludeWord, wordById } from '../store.js';
 import { emptyState, h, isTypingTarget, segmented, setChildren, toast, toggle } from '../ui.js';
 import { filterBar } from './filterbar.js';
 
@@ -93,8 +93,9 @@ export function renderCards(root, { navigate }) {
       progress,
       cardWrap,
       controls,
+      h('button', { class: 'btn small ghost exclude-btn', text: '🙅 이미 아는 단어 — 학습에서 빼기', attrs: { title: '단어장 ▸ 아는 단어에서 되살릴 수 있어요 (K)' }, onClick: exclude }),
       h('p', { class: 'swipe-hint muted', text: '← 밀면 다음 단어 · 밀면 이전 단어 →' }),
-      h('p', { class: 'shortcut-hint muted', text: '단축키: Space 뒤집기 · ←/X 못 외움 · →/O 외움 · ,/. 이전·다음 단어 · S 별표 · R 발음 · Z 되돌리기' }),
+      h('p', { class: 'shortcut-hint muted', text: '단축키: Space 뒤집기 · ←/X 못 외움 · →/O 외움 · ,/. 이전·다음 단어 · S 별표 · R 발음 · K 아는 단어 · Z 되돌리기' }),
     );
     els = { status, progress, front, back, card, starBtn, highlightBadge, markBadge, backToCurrent };
     fillCard();
@@ -279,15 +280,30 @@ export function renderCards(root, { navigate }) {
     fillCard({ speakIfAuto: true });
   }
 
+  /** 지금 보고 있는 카드를 아는 단어로 옮겨 학습에서 뺍니다. 되돌리기(Z)로 복원할 수 있어요. */
+  function exclude() {
+    const { key, session } = loadSession();
+    const id = session.queue[viewIndex(session)];
+    if (!id) return;
+    const snapshot = excludeWord(id);
+    if (!snapshot) return;
+    history.push({ key, session, wordId: id, prevMemorized: snapshot.memorized, excluded: snapshot });
+    if (history.length > 200) history.shift();
+    view = null;
+    toast(`'${snapshot.word}'을(를) 아는 단어로 뺐어요 · Z/↶로 되돌리기`);
+    draw();
+  }
+
   function undo() {
     const last = history.pop();
     if (!last) { toast('되돌릴 카드가 없어요'); return; }
+    if (last.excluded) unexcludeWord(last.excluded);
     mutate((st) => {
       st.cardSessions[last.key] = last.session;
       const word = st.words.find((w) => w.id === last.wordId);
       if (word) word.memorized = last.prevMemorized;
     });
-    if (scopeKey(getState().filter) !== last.key) { draw(); return; }
+    if (scopeKey(getState().filter) !== last.key || last.excluded) { draw(); return; }
     view = null;
     fillCard();
   }
@@ -314,7 +330,7 @@ export function renderCards(root, { navigate }) {
     const key = event.key.toLowerCase();
     const actions = {
       ' ': flip, arrowleft: () => mark(false), x: () => mark(false), arrowright: () => mark(true), o: () => mark(true),
-      ',': () => move(-1), '.': () => move(1), s: star, r: say, z: undo,
+      ',': () => move(-1), '.': () => move(1), s: star, r: say, z: undo, k: exclude,
     };
     const action = actions[key];
     if (action && els) {

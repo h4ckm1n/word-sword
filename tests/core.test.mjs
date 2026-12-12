@@ -11,6 +11,7 @@ import {
   parseGenerateResponse, shouldTryNextModel,
 } from '../js/core/gemini-core.js';
 import { buildBackup, readBackup } from '../js/core/backup.js';
+import { classifyExtracted, countByStatus, wordKey } from '../js/core/vocab.js';
 
 const words = Array.from({ length: 10 }, (_, i) => ({
   id: `w${i + 1}`, no: i + 1, unitId: i < 5 ? 'u1' : 'u2', word: `word${i + 1}`,
@@ -268,5 +269,40 @@ describe('backup', () => {
     assert.deepEqual(readBackup(backup).data.words, []);
     assert.ok(readBackup({ format: 'other' }).error);
     assert.ok(readBackup({ format: 'wordsword-backup', version: 1, data: { words: 'x', units: [] } }).error);
+  });
+});
+
+describe('extracted vocabulary classification', () => {
+  const items = [
+    { number: null, word: 'People', meaning: '사람들', level: 'basic', highlighted: false },
+    { number: null, word: 'broom', meaning: '빗자루', level: 'core', highlighted: true },
+    { number: null, word: 'pastime', meaning: '취미', level: 'core', highlighted: true },
+    { number: null, word: 'take  part in', meaning: '참가하다', level: 'core', highlighted: false },
+    { number: null, word: 'broom', meaning: '빗자루', level: 'core', highlighted: false },
+  ];
+  test('new words are study targets; existing and known are not; duplicates dropped; order kept', () => {
+    const rows = classifyExtracted(items, { existingKeys: new Set(['pastime']), knownKeys: new Set(['people']) });
+    assert.deepEqual(rows.map((r) => [r.word, r.status, r.include]), [
+      ['People', 'known', false], ['broom', 'new', true], ['pastime', 'existing', false], ['take  part in', 'new', true],
+    ]);
+    assert.equal(rows[1].starred, true, 'highlighted → starred');
+    assert.equal(rows[3].key, 'take part in');
+    assert.deepEqual(countByStatus(rows), { new: 2, existing: 1, known: 1, basic: 0 });
+  });
+  test('numbered word lists sort by number', () => {
+    const rows = classifyExtracted([{ number: 2, word: 'b', meaning: '나' }, { number: 1, word: 'a', meaning: '가' }]);
+    assert.deepEqual(rows.map((r) => r.word), ['a', 'b']);
+  });
+  test('wordKey normalizes', () => {
+    assert.equal(wordKey('  Give   Up '), 'give up');
+  });
+  test('cleanVocabulary keeps example and level', () => {
+    const [w] = cleanVocabulary({ words: [{ word: 'skill', meaning: '기술', example: 'It takes great skill.', level: 'weird' }] });
+    assert.equal(w.example, 'It takes great skill.');
+    assert.equal(w.level, 'core');
+  });
+  test('backup keeps known words', () => {
+    const backup = buildBackup({ units: [], words: [], knownWords: [{ key: 'people', word: 'people' }] });
+    assert.equal(readBackup(backup).data.knownWords.length, 1);
   });
 });

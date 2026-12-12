@@ -3,6 +3,7 @@
 
 import { DEFAULT_FILTER } from './core/filter.js';
 import { DEFAULT_MODEL } from './core/gemini-core.js';
+import { wordKey } from './core/vocab.js';
 import { uid } from './core/util.js';
 
 const DB_NAME = 'wordsword';
@@ -27,6 +28,8 @@ export function defaultState() {
     readingPrefs: { showAll: false, chunked: false, tips: false, rate: 0.9 },
     readingNav: { setId: null, passageId: null, tab: 'text' },
     lookups: {},
+    // 아는 단어: 학습에서 뺀 단어. 다음 사진 분석 때 기본으로 제외하고, 되살릴 수 있게 내용을 남겨 둡니다.
+    knownWords: [],
   };
 }
 
@@ -222,6 +225,55 @@ export function toggleStar(id) {
 export function starWords(ids) {
   const set = new Set(ids);
   mutate((s) => s.words.forEach((word) => { if (set.has(word.id)) word.starred = true; }));
+}
+
+/** 아는 단어로 등록합니다(이미 있으면 내용만 갱신). items: { word, meaning, pos, derivatives, example, unitId, starred, highlighted } */
+export function addKnownWords(items) {
+  mutate((s) => {
+    for (const item of items) {
+      const key = wordKey(item.word);
+      if (!key) continue;
+      const entry = {
+        key, word: item.word.trim(), meaning: item.meaning ?? '', pos: item.pos ?? '', derivatives: item.derivatives ?? '',
+        example: item.example ?? '', unitId: item.unitId ?? null, starred: Boolean(item.starred), highlighted: Boolean(item.highlighted),
+        addedAt: Date.now(),
+      };
+      const index = s.knownWords.findIndex((k) => k.key === key);
+      if (index >= 0) s.knownWords[index] = entry; else s.knownWords.push(entry);
+    }
+  });
+}
+
+/** 단어장의 단어를 아는 단어로 옮깁니다(학습에서 빠짐). 되돌리기용으로 원래 단어를 돌려줍니다. */
+export function excludeWord(id) {
+  const word = state.words.find((w) => w.id === id);
+  if (!word) return null;
+  const snapshot = structuredClone(word);
+  addKnownWords([word]);
+  mutate((s) => { s.words = s.words.filter((w) => w.id !== id); });
+  return snapshot;
+}
+
+/** excludeWord를 되돌립니다(같은 id·번호로 복원). */
+export function unexcludeWord(snapshot) {
+  mutate((s) => {
+    s.knownWords = s.knownWords.filter((k) => k.key !== wordKey(snapshot.word));
+    if (!s.words.some((w) => w.id === snapshot.id)) s.words.push(snapshot);
+  });
+}
+
+/** 아는 단어를 다시 학습 대상으로: 목록에서 빼고, 단어장에 없으면 원래 단원(없으면 '다시 학습')에 넣습니다. */
+export function restoreKnownWord(key) {
+  const entry = state.knownWords.find((k) => k.key === key);
+  if (!entry) return false;
+  mutate((s) => { s.knownWords = s.knownWords.filter((k) => k.key !== key); });
+  if (state.words.some((w) => wordKey(w.word) === key) || !entry.meaning) return false;
+  const unitId = state.units.some((u) => u.id === entry.unitId) ? entry.unitId : findOrCreateUnit('다시 학습').id;
+  return addWords(unitId, [entry]) > 0;
+}
+
+export function removeKnownWord(key) {
+  mutate((s) => { s.knownWords = s.knownWords.filter((k) => k.key !== key); });
 }
 
 export function deleteWord(id) {
