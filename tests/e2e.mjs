@@ -451,7 +451,7 @@ try {
     await importPhoto();
     assert.ok(await page.locator('dialog >> text=새 단어 4 · 이미 단어장 1 · 아는 단어 0').count());
     assert.equal(await page.locator('dialog .review-section[open] .review-row').count(), 4, '새 단어만 펼쳐 보임');
-    await page.click('dialog button:has-text("기초 단어 1개 아는 단어로")');
+    await page.click('dialog button:has-text("초등 수준 1개 아는 단어로")');
     await page.waitForTimeout(300);
     await shot('20-review-passage');
     await page.click('dialog button:has-text("학습 단어 3개 저장 · 아는 단어 1개")');

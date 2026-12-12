@@ -326,7 +326,7 @@ function openReview(items, target, onSaved) {
         h('div', { class: 'row tight' },
           wordInput,
           row.pos ? h('span', { class: 'pos-badge small', text: row.pos }) : null,
-          row.level === 'basic' ? h('span', { class: 'tag', text: '기초' }) : null,
+          row.level === 'basic' ? h('span', { class: 'tag', text: '초등' }) : null,
           row.highlighted ? h('span', { class: 'tag hl', text: '🖍' }) : null,
         ),
         meaningInput,
@@ -347,7 +347,7 @@ function openReview(items, target, onSaved) {
   const newRows = rows.filter((row) => row.status === 'new');
   const basicRows = newRows.filter((row) => row.level === 'basic');
   const quick = h('div', { class: 'row wrap tight' },
-    basicRows.length ? h('button', { class: 'btn small', text: `기초 단어 ${basicRows.length}개 아는 단어로`, onClick: () => { basicRows.forEach((row) => setKnown(row, true)); update(); } }) : null,
+    basicRows.length ? h('button', { class: 'btn small', text: `초등 수준 ${basicRows.length}개 아는 단어로`, onClick: () => { basicRows.forEach((row) => setKnown(row, true)); update(); } }) : null,
     newRows.length ? h('button', { class: 'btn small', text: '새 단어 모두 학습', onClick: () => { newRows.forEach((row) => setInclude(row, true)); update(); } }) : null,
     newRows.length ? h('button', { class: 'btn small', text: '모두 해제', onClick: () => { rows.forEach((row) => { row.include = false; row.known = false; }); update(); } }) : null,
   );

@@ -79,16 +79,19 @@ const image = (base64) => ({ inlineData: { mimeType: 'image/jpeg', data: base64 
 // ---------- 기능별 요청 ----------
 
 export async function extractVocabulary(imageBase64, options = {}) {
-  const prompt = `이 사진은 영어 단어 시험지·단어장이거나 영어 지문(교과서, 독해 지문 등)입니다. 영어 단어(숙어 포함)를 뽑아 주세요.
+  const prompt = `이 사진은 영어 단어 시험지·단어장이거나 영어 지문(교과서, 독해 지문 등)입니다. 학습자는 한국 초등학교 5학년입니다.
 
-먼저 사진 종류를 판단하세요.
-A) 단어 목록(단어와 뜻이 줄마다 정리된 단어장·시험지): 목록의 모든 단어를 순서대로 뽑으세요.
-B) 영어 지문(문장으로 된 글): 형광펜·밑줄 표시가 있든 없든 상관없이, 본문에 나오는 내용어(명사·동사·형용사·부사)와 숙어를 빠짐없이 모두 뽑으세요.
-   - 형광펜 칠한 단어만 고르지 마세요. 표시는 highlighted로만 알려 주세요.
-   - 빼는 것: 관사, 대명사, 전치사, 접속사, be동사·조동사, 숫자, 고유명사(사람·나라·도시 이름 등), 제목의 장식 글자.
-   - 변화형은 원형으로: horses→horse, learned→learn, participants→participant, personalities→personality.
-   - 숙어·구동사(예: give up, take part in)는 한 항목으로.
-   - 본문에 나온 순서대로.
+1) kind: 단어와 뜻이 줄마다 정리된 단어장·시험지면 "list", 문장으로 된 글이면 "passage".
+2) sourceText: 사진의 영어 본문(또는 단어 목록)을 처음부터 끝까지 빠짐없이 그대로 옮겨 적으세요. 제목도 포함하고, 줄 끝 하이픈은 이어 붙이세요.
+3) words: sourceText를 첫 문장부터 마지막 문장까지 한 단어씩 차례로 훑으며 뽑으세요.
+   - list면: 목록의 모든 단어를 순서대로.
+   - passage면: 한국 초등학교 5학년이 뜻을 모를 만한 단어와 숙어를 하나도 빠뜨리지 말고 모두 뽑으세요.
+     · 초등 3~4학년 교과서에 나오는 아주 쉬운 단어(예: people, world, horse, girl, make, long, head, name, easy, high, time, new, many)만 빼세요.
+     · 조금이라도 모를 가능성이 있으면 넣으세요. 형광펜·밑줄이 없는 단어도 똑같이 뽑습니다(표시는 highlighted로만 알려 주세요).
+     · 예를 들어 "A hobbyhorse is a long stick that looks like a broom handle." 에서는 hobbyhorse, stick, look like, broom, handle 을 뽑습니다.
+     · 관사·대명사·전치사·접속사·be동사·조동사, 숫자, 고유명사(사람·나라·도시 이름)는 빼세요.
+     · 변화형은 원형으로(horses→horse, learned→learn, personalities→personality), 숙어·구동사(look like, give up, take part in)는 한 항목으로.
+     · 본문에 나온 순서대로, 같은 단어는 한 번만.
 
 각 항목 규칙:
 - number: 사진에 단어 번호가 적혀 있으면 그 번호, 없으면 0 (지문 줄 번호는 단어 번호가 아님).
@@ -97,7 +100,7 @@ B) 영어 지문(문장으로 된 글): 형광펜·밑줄 표시가 있든 없�
 - partOfSpeech: 한국어 품사 약어 (명, 동, 형, 부, 전, 접, 숙어 중 하나 이상, 예: "동", "명/동").
 - derivatives: 사진에 파생어가 적혀 있으면 그대로, 없으면 대표 파생어 1~2개를 "단어(품사) 뜻" 형식으로. 없으면 빈 문자열.
 - example: 지문이면 그 단어가 나온 원문 문장 하나 그대로, 단어 목록이면 사진의 예문(없으면 빈 문자열).
-- level: 한국 학생 기준 난이도. basic = 초등~중1 수준 기초 단어(예: people, world, ride, long, head, name), core = 중·고등 필수, advanced = 고난도.
+- level: basic = 초등 5~6학년 수준, core = 중학 수준, advanced = 고등 이상.
 - highlighted: 그 단어(또는 그 줄)에 형광펜이 칠해져 있거나 밑줄·동그라미 등으로 표시되어 있으면 true, 아니면 false.`;
   const { result, model } = await callGemini({ parts: [image(imageBase64), { text: prompt }], schema: SCHEMAS.vocabulary, ...options });
   return { words: cleanVocabulary(result), model };

@@ -113,7 +113,10 @@ const obj = (properties, required = Object.keys(properties)) => ({
 const arr = (items) => ({ type: 'ARRAY', items });
 
 export const SCHEMAS = {
+  // kind·sourceText를 words보다 먼저 쓰게 해서(propertyOrdering) 본문 전체를 옮겨 적은 뒤 단어를 빠짐없이 고르게 합니다.
   vocabulary: obj({
+    kind: S('STRING', { enum: ['list', 'passage'] }),
+    sourceText: S('STRING'),
     words: arr(obj({
       number: S('INTEGER'),
       word: S('STRING'),
